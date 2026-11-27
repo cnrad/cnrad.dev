@@ -1,0 +1,19 @@
+# Cloudflare Pages response headers.
+#
+# Vite fingerprints everything under /assets (the hash in the filename changes
+# whenever the content does), so those files can be cached forever and never
+# revalidated.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Media and fonts keep stable filenames, so they can't be immutable: a week
+# fresh, then served from cache while revalidating in the background for a
+# month. To ship a changed file sooner than that, rename it.
+/art/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+/design/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+/misc/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+/fonts/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000

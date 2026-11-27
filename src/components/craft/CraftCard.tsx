@@ -1,21 +1,14 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion } from "motion/react";
 import { EASE } from "../../lib/constants";
-import { craftVideoElements } from "../../lib/preload";
+import { getCraftVideo } from "../../lib/preload";
+import type { CraftItem } from "../../data/craft";
 
 // Match the site's route-fade behavior: skip the intro when the user prefers
 // reduced motion. Static for the session.
 const prefersReducedMotion =
   typeof window !== "undefined" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-export type CraftItem = {
-  title: string;
-  date: string;
-  href?: string;
-  src: string;
-  aspect: number;
-};
 
 export function CraftCard({
   item,
@@ -50,22 +43,16 @@ export function CraftCard({
     return () => mq.removeEventListener("change", handler);
   }, []);
 
-  // Attach the video into the DOM immediately (so its first frame paints and the
-  // card is never blank), but hold off starting playback — that's the expensive
-  // part, staggered in the effect below.
+  // Attach the video into the DOM immediately (so its poster / first frame
+  // paints and the card is never blank), but hold off starting playback — that's
+  // the expensive part, driven by the effect below.
   const attachVideo = useCallback(
     (container: HTMLDivElement | null) => {
       if (!container || videoAttached.current) return;
-      const preloaded = craftVideoElements.get(item.src);
-      const video = preloaded ?? document.createElement("video");
-      if (!preloaded) {
-        video.src = item.src;
-        video.preload = "auto";
-      }
-      video.muted = true;
+      // Reuses the element the nav-hover preload created, when there is one.
+      // Cards past the first few stay unbuffered until they scroll into view.
+      const video = getCraftVideo(item, false);
       video.autoplay = false;
-      video.loop = true;
-      video.playsInline = true;
       // No outline here: Safari paints the video's compositing layer over an
       // outline/border set on the <video> itself, so the ring is drawn by the
       // absolutely-positioned overlay sibling below (which stacks above it).
@@ -78,16 +65,47 @@ export function CraftCard({
       videoAttached.current = true;
       containerRef.current = container;
     },
-    [item.src, item.aspect],
+    [item],
   );
 
-  // Start playback on the same stagger as the card's fade-in, so the clip begins
-  // moving exactly as it appears — and the decode cost spreads across frames.
+  // Play only while the card is on (or just off) screen, and not before its
+  // fade-in on the stagger — so the clip begins moving exactly as it appears and
+  // the decode cost spreads across frames. Off-screen clips are paused: seven
+  // videos decoding at once is what made this page stutter.
   useEffect(() => {
+    const video = videoRef.current;
+    const container = containerRef.current;
+    if (!video || !container) return;
+
+    let inView = false;
+    let started = false;
+    const sync = () => {
+      if (inView && started) video.play().catch(() => {});
+      else video.pause();
+    };
+
     const t = setTimeout(() => {
-      videoRef.current?.play().catch(() => {});
+      started = true;
+      sync();
     }, delay);
-    return () => clearTimeout(t);
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) inView = entry.isIntersecting;
+        sync();
+      },
+      // Start a little before the card scrolls in, so it's already moving.
+      { rootMargin: "200px 0px" },
+    );
+    io.observe(container);
+
+    return () => {
+      clearTimeout(t);
+      io.disconnect();
+      // The element outlives this card (it's cached for the next visit); a
+      // detached video would otherwise keep decoding in the background.
+      video.pause();
+    };
   }, [delay]);
 
   // Animate width on the container instead of the video

@@ -5,6 +5,7 @@ import { ExternalLink } from "lucide-react";
 import { isLayoutIntroComplete } from "./layout";
 import { WRITING } from "../lib/writing";
 import { EASE } from "../lib/constants";
+import { preloadWriting, whenIdle } from "../lib/preload";
 
 const ITERATIONS = [
   { name: "v3.cnrad.dev", href: "https://v3.cnrad.dev", year: "2025" },
@@ -20,7 +21,9 @@ function getAge() {
   return diff / (365.25 * 24 * 60 * 60 * 1000);
 }
 
-function useAge() {
+// Its own component so the 20-times-a-second tick re-renders this one text
+// node, not the whole page around it.
+function Age() {
   const [age, setAge] = useState(() => getAge());
 
   useEffect(() => {
@@ -28,11 +31,10 @@ function useAge() {
     return () => clearInterval(interval);
   }, []);
 
-  return age;
+  return age.toFixed(10);
 }
 
 export function More() {
-  const age = useAge();
   const videoRef = useRef<HTMLVideoElement>(null);
   const location = useLocation();
   const [shimmerEmail, setShimmerEmail] = useState(false);
@@ -42,6 +44,12 @@ export function More() {
   // instead of sliding back to the top.
   const [hlPos, setHlPos] = useState({ top: 0, height: 0 });
   const [hlVisible, setHlVisible] = useState(false);
+
+  // The writing list is on this page, so fetch the reading view once things
+  // settle — opening a post is then instant, including on touch (no hover).
+  useEffect(() => {
+    whenIdle(preloadWriting);
+  }, []);
 
   useEffect(() => {
     if (location.hash !== "#email") return;
@@ -56,11 +64,20 @@ export function More() {
       <p>
         i'm{" "}
         <span className="font-semibold text-neutral-200 tabular-nums">
-          {age.toFixed(10)}
+          <Age />
         </span>{" "}
         years old. i was a swift student challenge winner in 2022. i am an avid
         enjoyer of electronic music, bouldering, and i'm alright at{" "}
-        <span className="group/drum relative inline-block">
+        {/* The clip only plays while its popover is showing. It used to
+            autoplay (and download in full) on every visit, hidden at opacity 0;
+            now the poster holds the popover's shape until the first hover. */}
+        <span
+          className="group/drum relative inline-block"
+          onMouseEnter={() => videoRef.current?.play().catch(() => {})}
+          onMouseLeave={() => videoRef.current?.pause()}
+          onFocus={() => videoRef.current?.play().catch(() => {})}
+          onBlur={() => videoRef.current?.pause()}
+        >
           <a
             className="font-semibold text-neutral-200 animate-link"
             href="https://www.instagram.com/p/DKa9eaBhsTQ/"
@@ -73,11 +90,11 @@ export function More() {
             <video
               ref={videoRef}
               src="/misc/drumming.mp4"
-              autoPlay
+              poster="/misc/drumming-poster.webp"
               loop
               muted
               playsInline
-              preload="auto"
+              preload="none"
               className="relative w-full rounded-xl shadow-xl z-100 outline -outline-offset-1 outline-neutral-200/20"
             />
           </span>

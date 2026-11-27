@@ -1,24 +1,28 @@
 import { useLocation, Link } from "react-router";
 import { motion, AnimatePresence } from "motion/react";
-import {
-  useEffect,
-  useState,
-  useRef,
-  useCallback,
-  useMemo,
-  type ComponentType,
-} from "react";
+import { lazy, Suspense, useEffect, useRef, type ComponentType } from "react";
 import { useOutlet } from "react-router";
-import { prepare, layout } from "@chenglou/pretext";
 import { SignatureReveal } from "../components/SignatureReveal";
 import { TextMorph } from "../components/TextMorph";
 import { GithubIcon, XTwitterIcon, LinkedInIcon } from "../icons";
 import { SpotifyPresence } from "../components/SpotifyPresence";
 import { NoiseBackground } from "../components/NoiseBackground";
-import { WritingOverlay } from "../components/WritingOverlay";
 import { EASE } from "../lib/constants";
-import { preloadCraftVideos, preloadArtImages } from "../lib/preload";
+import {
+  preloadCraftVideos,
+  preloadArtImages,
+  preloadRoute,
+} from "../lib/preload";
 import { playSound, preloadSound } from "../lib/sound";
+
+// The reading view (markdown renderer + every component a post can embed) is
+// its own chunk, fetched the first time a post opens — or earlier, on hover of
+// a post link (see preloadWriting). It never weighs on the first paint.
+const WritingOverlay = lazy(() =>
+  import("../components/WritingOverlay").then((m) => ({
+    default: m.WritingOverlay,
+  })),
+);
 
 const CLICK_SOUND = "/click.wav";
 
@@ -70,37 +74,6 @@ const navItems = ["work", "craft", "art", "more"];
 // Children of the layout can read this flag to time their own entrance effects.
 let layoutIntroComplete = false;
 export const isLayoutIntroComplete = () => layoutIntroComplete;
-
-function useMaxParagraphHeight(font: string, lineHeight: number) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined);
-  const preparedTexts = useMemo(
-    () => allDescriptions.map((t) => prepare(t, font)),
-    [font],
-  );
-
-  const measure = useCallback(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const width = el.clientWidth;
-
-    let tallest = 0;
-    for (const prepared of preparedTexts) {
-      const { height } = layout(prepared, width, lineHeight);
-      if (height > tallest) tallest = height;
-    }
-    setMaxHeight(tallest + lineHeight);
-  }, [lineHeight, preparedTexts]);
-
-  useEffect(() => {
-    measure();
-    const observer = new ResizeObserver(measure);
-    if (containerRef.current) observer.observe(containerRef.current);
-    return () => observer.disconnect();
-  }, [measure]);
-
-  return { containerRef, maxHeight };
-}
 
 /**
  * Freezes the outlet only during exit animations (when the base path changes).
@@ -163,10 +136,11 @@ export function Layout() {
   // the site is already settled and static underneath.
   const description =
     pageDescriptions[bgBasePath.current] ?? pageDescriptions["/"]!;
-  const { containerRef, maxHeight } = useMaxParagraphHeight(
-    "14px Open Sans",
-    22,
-  );
+
+  // Mounted from the first time a post opens, and kept mounted after so its
+  // AnimatePresence can play the exit.
+  const overlayMounted = useRef(false);
+  if (writingSlug) overlayMounted.current = true;
 
   return (
     <div
@@ -224,16 +198,31 @@ export function Layout() {
         >
           cnrad
         </motion.p>
+        {/* The description morphs between pages, and the content below must
+            not move when it does. Every page's description is laid out
+            invisibly in the same grid cell, so the cell is always as tall as
+            the tallest one (plus a line of breathing room) at any width — the
+            browser does the measuring, and it is right on the first paint. */}
         <motion.div
-          ref={containerRef}
-          className="mt-4 w-full"
+          className="mt-4 grid w-full"
           variants={{ initial: {}, animate: {} }}
-          style={{ height: maxHeight }}
         >
-          <TextMorph
-            text={description}
-            className="text-sm text-neutral-400 leading-5.5"
-          />
+          {allDescriptions.map((text) => (
+            <p
+              key={text}
+              aria-hidden="true"
+              className="invisible pointer-events-none col-start-1 row-start-1 select-none pb-5.5 text-sm leading-5.5"
+              style={{ overflowWrap: "break-word" }}
+            >
+              {text}
+            </p>
+          ))}
+          <div className="col-start-1 row-start-1 min-w-0">
+            <TextMorph
+              text={description}
+              className="text-sm text-neutral-400 leading-5.5"
+            />
+          </div>
         </motion.div>
 
         <motion.div
@@ -251,8 +240,12 @@ export function Layout() {
                 : item === "art"
                   ? preloadArtImages
                   : undefined;
-            const handleMouseEnter = () => {
+            const preload = () => {
+              preloadRoute(item);
               preloadHandler?.();
+            };
+            const handleMouseEnter = () => {
+              preload();
               preloadSound(CLICK_SOUND);
             };
             return (
@@ -260,7 +253,7 @@ export function Layout() {
                 key={item}
                 to={target}
                 onMouseEnter={handleMouseEnter}
-                onFocus={preloadHandler}
+                onFocus={preload}
                 onClick={() => {
                   if (!isActive) playSound(CLICK_SOUND);
                 }}
@@ -296,7 +289,11 @@ export function Layout() {
         </motion.div>
       </motion.div>
 
-      <WritingOverlay slug={writingSlug} backTo={bgBasePath.current} />
+      {overlayMounted.current ? (
+        <Suspense fallback={null}>
+          <WritingOverlay slug={writingSlug} backTo={bgBasePath.current} />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

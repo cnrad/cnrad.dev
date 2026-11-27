@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { WORKS, type ArtPiece } from "../../data/art";
 import { cn } from "../../lib/utils";
 import { EASE } from "../../lib/constants";
-import { BlurImage, previewUrl } from "./BlurImage";
+import { BlurImage, prefetchLarge, previewUrl } from "./BlurImage";
 import { LevitatedCard } from "./LevitatedCard";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -114,6 +114,17 @@ export function ArtCarousel() {
   useEffect(() => {
     preloadAround(focusedIndex);
   }, [focusedIndex]);
+
+  // While the lightbox is open, get the pieces either side ready for the
+  // arrows — after the open/crossfade has had its frames.
+  useEffect(() => {
+    if (!expanded) return;
+    const t = setTimeout(() => {
+      prefetchLarge(WORKS[mod(focusedIndex - 1)]!.href);
+      prefetchLarge(WORKS[mod(focusedIndex + 1)]!.href);
+    }, 600);
+    return () => clearTimeout(t);
+  }, [expanded, focusedIndex]);
 
   // Close the expanded view when the tab is hidden — returning to it later
   // means re-decoding the large image, which leaves a blank card for seconds.
@@ -365,6 +376,10 @@ export function ArtCarousel() {
                   }}
                   transition={{ duration: 0.5, ease: EASE }}
                   onClick={(e) => handleCardClick(offset, e)}
+                  // Pointer over the focused card: it's about to be opened.
+                  onPointerEnter={
+                    isFocused ? () => prefetchLarge(piece.href) : undefined
+                  }
                   tabIndex={isFocused ? 0 : -1}
                   role={isFocused ? "button" : undefined}
                   aria-label={isFocused ? `Expand ${piece.name}` : undefined}

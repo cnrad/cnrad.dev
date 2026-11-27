@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { EASE } from "../../lib/constants";
 import type { ArtPiece } from "../../data/art";
-import { previewUrl, largeUrl } from "./BlurImage";
+import { previewUrl, loadLarge } from "./BlurImage";
 
 function computeTargetRect(piece: ArtPiece) {
   const vw = window.innerWidth;
@@ -51,7 +51,8 @@ const imageVariants = {
 };
 
 // `loadFull` gates the high-res load until the open animation finishes, so the
-// expensive webp decode never competes with the opening transition for frames.
+// expensive full-size decode never competes with the opening transition for
+// frames.
 function PieceImage({
   piece,
   loadFull,
@@ -65,16 +66,14 @@ function PieceImage({
   useEffect(() => {
     if (!loadFull) return;
     let cancelled = false;
-    const src = largeUrl(piece.href);
-    const img = new Image();
-    img.src = src;
-    // Decode off the main paint path; only mount + fade in once it's ready.
-    img
-      .decode()
-      .catch(() => {}) // decode() can reject (e.g. interrupted) — show it anyway
-      .finally(() => {
+    // Only mount + fade in once it's fetched and decoded. If it can't be
+    // loaded at all, the preview underneath simply stays.
+    loadLarge(piece.href).then(
+      (src) => {
         if (!cancelled) setFullSrc(src);
-      });
+      },
+      () => {},
+    );
     return () => {
       cancelled = true;
     };
@@ -89,7 +88,7 @@ function PieceImage({
         draggable={false}
         className="absolute inset-0 h-full w-full object-cover"
       />
-      {fullSrc && (
+      {fullSrc ? (
         <img
           src={fullSrc}
           alt={piece.name}
@@ -98,7 +97,7 @@ function PieceImage({
           className="absolute inset-0 h-full w-full object-cover transition-opacity duration-300"
           style={{ opacity: fullVisible ? 1 : 0 }}
         />
-      )}
+      ) : null}
     </>
   );
 }

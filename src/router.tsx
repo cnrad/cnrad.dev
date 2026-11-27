@@ -1,7 +1,6 @@
 import { lazy, Suspense } from "react";
 import { createBrowserRouter, redirect } from "react-router";
 import { Layout } from "./routes/layout";
-import { NotFound } from "./routes/not-found";
 
 const Home = lazy(() =>
   import("./routes/home").then((m) => ({ default: m.Home })),
@@ -18,6 +17,20 @@ const More = lazy(() =>
 const Scrollbars = lazy(() =>
   import("./routes/scrollbars").then((m) => ({ default: m.Scrollbars })),
 );
+
+// The 404 page carries its own fluid-ASCII canvas; almost no visit needs it, so
+// it loads on demand rather than riding in the entry chunk.
+const NotFoundPage = lazy(() =>
+  import("./routes/not-found").then((m) => ({ default: m.NotFound })),
+);
+
+function NotFound() {
+  return (
+    <Suspense fallback={null}>
+      <NotFoundPage />
+    </Suspense>
+  );
+}
 
 function SuspenseWrapper({ children }: { children: React.ReactNode }) {
   return <Suspense fallback={null}>{children}</Suspense>;
