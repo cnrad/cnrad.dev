@@ -109,7 +109,7 @@ export function CraftCard({
   }, [delay]);
 
   // Animate width on the container instead of the video
-  const width = isMobile ? "100%" : isHovered ? "100%" : "50%";
+  const width = isMobile ? "100%" : isHovered ? "100%" : "55%";
 
   return (
     <a
@@ -133,7 +133,9 @@ export function CraftCard({
       onFocus={onHover}
       onBlur={onUnhover}
     >
-      <div className="shrink-0 pt-1 md:mr-5 max-md:mb-2">
+      {/* Fixed width on desktop: the video column is sized from the space left
+          over, so a title-width column made cards with long titles smaller. */}
+      <div className="shrink-0 pt-1 md:mr-5 md:w-36 max-md:mb-2">
         <p className="whitespace-nowrap text-sm font-medium text-neutral-200">
           {item.title}
         </p>
