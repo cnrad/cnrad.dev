@@ -13,12 +13,17 @@ const ITERATIONS = [
   { name: "v1.cnrad.dev", href: "https://v1.cnrad.dev", year: "2021" },
 ];
 
-const BIRTHDAY = new Date(2004, 11, 8); // December 8, 2004
+const BIRTH_YEAR = 2004;
+const birthdayIn = (year: number) => new Date(year, 11, 8).getTime();
 
 function getAge() {
   const now = Date.now();
-  const diff = now - BIRTHDAY.getTime();
-  return diff / (365.25 * 24 * 60 * 60 * 1000);
+  let year = new Date(now).getFullYear();
+  if (now < birthdayIn(year)) year -= 1;
+
+  const last = birthdayIn(year);
+  const next = birthdayIn(year + 1);
+  return year - BIRTH_YEAR + (now - last) / (next - last);
 }
 
 // Its own component so the 20-times-a-second tick re-renders this one text
