@@ -15,6 +15,13 @@ export type CraftItem = {
 // HLG video takes over.
 export const CRAFT_ITEMS: CraftItem[] = [
   {
+    title: "Segmented Scrolling",
+    date: "December 7, 2026",
+    src: "/design/segmented-scrolling.mp4",
+    poster: "/design/posters/segmented-scrolling.webp",
+    aspect: 1920 / 1080,
+  },
+  {
     title: "Physical Input",
     date: "October 28, 2026",
     href: "https://x.com/notcnrad/status/2115654565584375919",
